@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>热座工人放置游戏</title>
+    <style>
+        :root {
+            --yellow: #f1c40f;
+            --red: #e74c3c;
+            --green: #2ecc71;
+            --brown: #8B4513;
+            --blue: #3498db;
+            --bg: #2c3e50;
+            --panel: #34495e;
+            --text: #ecf0f1;
+            --card-bg: #ecf0f1;
+            --card-border: #bdc3c7;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg);
+            font-family: 'Segoe UI', sans-serif;
+            color: var(--text);
+            padding: 10px;
+            user-select: none;
+        }
+        .game-container { max-width: 1400px; margin: 0 auto; }
+        .header {
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--panel); padding: 10px 15px; border-radius: 8px; margin-bottom: 10px;
+        }
+        .header h1 { font-size: 1.5rem; }
+        .players-info {
+            display: flex; gap: 20px; flex-wrap: wrap;
+        }
+        .player-info {
+            background: var(--panel); padding: 10px; border-radius: 8px;
+            flex: 1; min-width: 300px;
+            border: 3px solid transparent;
+            position: relative;
+        }
+        .player-info.active { border-color: #f39c12; }
+        .player-info h2 { font-size: 1.2rem; margin-bottom: 5px; }
+        .player-info .res { display: flex; gap: 8px; flex-wrap: wrap; margin: 5px 0; align-items: center; }
+        .cube {
+            display: inline-block; width: 22px; height: 22px; border-radius: 4px;
+            border: 1px solid rgba(0,0,0,0.3); vertical-align: middle;
+        }
+        .cube.yellow { background: var(--yellow); }
+        .cube.red { background: var(--red); }
+        .cube.green { background: var(--green); }
+        .cube.brown { background: var(--brown); }
+        .cube.blue { background: var(--blue); }
+        .cube.small { width: 16px; height: 16px; }
+        .work-area { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+        .area {
+            background: var(--panel); border-radius: 8px; padding: 10px;
+            flex: 1; min-width: 320px;
+        }
+        .area h3 { margin-bottom: 8px; border-bottom: 1px solid #7f8c8d; padding-bottom: 4px; }
+        .spot-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+        .spot {
+            background: var(--card-bg); color: #2c3e50; border-radius: 6px;
+            padding: 8px; min-width: 100px; cursor: pointer; position: relative;
+            border: 2px solid transparent; transition: 0.1s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        .spot:hover { border-color: #2980b9; }
+        .spot.disabled { opacity: 0.6; cursor: not-allowed; }
+        .spot.occupied { border-color: #9b59b6; }
+        .spot.occupied.player0 { background: #f8c8dc; }
+        .spot.occupied.player1 { background: #d4d4d4; }
+        .spot .req { font-weight: bold; }
+        .spot .worker-badge {
+            position: absolute; top: -8px; right: -8px; background: #e67e22;
+            color: white; border-radius: 50%; width: 24px; height: 24px;
+            display: flex; align-items: center; justify-content: center; font-size: 0.8rem;
+        }
+        .card { background: #fff; border-radius: 6px; padding: 6px; margin: 4px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+        .card .cost { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+        .card .cost .cube { width: 16px; height: 16px; }
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center;
+            z-index: 1000;
+        }
+        .modal {
+            background: white; color: #2c3e50; padding: 20px; border-radius: 10px;
+            max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto;
+        }
+        .modal h2 { margin-bottom: 10px; }
+        .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 15px; align-items: center; }
+        .modal-actions button {
+            padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer;
+            background: #3498db; color: white; font-size: 1rem;
+            display: inline-flex; align-items: center; gap: 5px;
+        }
+        .modal-actions button:hover { background: #2980b9; }
+        .modal-actions button.secondary { background: #95a5a6; }
+        .modal-actions button.danger { background: #e74c3c; }
+        .hide-btn {
+            position: fixed; bottom: 20px; right: 20px; z-index: 1100;
+            background: #e67e22; color: white; border: none; border-radius: 50%;
+            width: 50px; height: 50px; font-size: 24px; cursor: pointer;
+            display: none;
+        }
+        .restore-btn {
+            position: fixed; bottom: 20px; right: 80px; z-index: 1100;
+            background: #2ecc71; color: white; border: none; border-radius: 8px;
+            padding: 10px 15px; font-size: 1rem; cursor: pointer; display: none;
+        }
+        .score-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+        .score-table th, .score-table td { border: 1px solid #bdc3c7; padding: 6px; text-align: left; }
+        .btn-restart { background: #e74c3c; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.1rem; margin-top: 10px; }
+        .btn-restart:hover { background: #c0392b; }
+        .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; margin: 1px; }
+        .badge.tool { background: #8e44ad; color: white; }
+        .badge.eff { background: #16a085; color: white; }
+        .wild { background: #f39c12; color: white; }
+        .resource-list { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+        .skip-btn {
+            background: #e67e22; color: white; border: none; border-radius: 6px;
+            padding: 6px 12px; cursor: pointer; font-size: 0.9rem;
+            margin-top: 5px;
+        }
+        .skip-btn:disabled { background: #7f8c8d; cursor: not-allowed; }
+        .upgrade-row {
+            display: flex; align-items: center; gap: 10px; margin: 8px 0;
+            padding: 6px; background: #f8f9fa; border-radius: 6px;
+        }
+        .upgrade-row .arrow { font-size: 1.5rem; color: #6c757d; }
+        .discard-grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+        .discard-item { cursor: pointer; border: 2px solid #ccc; border-radius: 6px; padding: 4px; transition: 0.1s; }
+        .discard-item:hover { border-color: #e74c3c; background: #fee; }
+        .red-text { color: #e74c3c; font-weight: bold; }
+        .section-divider {
+            border: none;
+            border-top: 1px solid #bdc3c7;
+            margin: 4px 0;
+        }
+        .spot .production-info {
+            margin-top: 2px;
+        }
+    </style>
+</head>
+<body>
+<div class="game-container" id="app">
+    <div class="header">
+        <h1>🏭 工人放置</h1>
+        <button class="btn-restart" onclick="initGame()">🔄 重新开始</button>
+    </div>
+    <div class="players-info" id="players-info"></div>
+    <div class="work-area" id="work-area"></div>
+</div>
+
+<!-- 模态框容器 -->
+<div class="modal-overlay" id="modal-overlay" style="display:none;">
+    <div class="modal" id="modal-content"></div>
+</div>
+<button class="hide-btn" id="hide-btn" onclick="hideModal()" title="隐藏弹窗">🙈</button>
+<button class="restore-btn" id="restore-btn" onclick="restoreModal()" title="恢复弹窗">👁️ 恢复</button>
+
+<script>
+// ==================== 常量与工具 ====================
+const COLORS = ['yellow','red','green','brown','blue'];
+const COLOR_VALUES = { yellow:1, red:2, green:3, brown:4, blue:5 };
+const COLOR_NAMES = { yellow:'黄', red:'红', green:'绿', brown:'棕', blue:'蓝' };
+const NUM_TO_COLOR = { 1:'yellow', 2:'red', 3:'green', 4:'brown', 5:'blue' };
+
+// 区域常量
+const AREA = { REGULAR:'regular', MERCHANT:'merchant', DEVELOPMENT:'development', ORDER:'order' };
+// 提效类型常量
+const EFF_TYPE = { REGULAR:'常规提效', MERCHANT:'商人提效', DEVELOPMENT:'发展提效', ORDER:'订单提效' };
+// 提效类型到玩家属性映射
+const EFF_PROP_MAP = {
+    [EFF_TYPE.REGULAR]: 'regularEff',
+    [EFF_TYPE.MERCHANT]: 'merchantEff',
+    [EFF_TYPE.DEVELOPMENT]: 'devEff',
+    [EFF_TYPE.ORDER]: 'orderEff'
+};
+// 区域到提效属性映射
+const AREA_EFF_MAP = {
+    [AREA.REGULAR]: 'regularEff',
+    [AREA.MERCHANT]: 'merchantEff',
+    [AREA.DEVELOPMENT]: 'devEff',
+    [AREA.ORDER]: 'orderEff'
+};
+
+function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+function deepCopy(obj) { return JSON.parse(JSON.stringify(obj)); }
+function sumResources(res) {
+    return Object.values(res).reduce((a,b)=>a+b,0);
+}
+
+// ==================== 游戏状态 ====================
+let game = null;
+let modalVisible = false;
+let pendingAction = null;
+let currentModalHtml = '';
+
+// 工位定义
+const SPOTS = [
+    // 常规区
+    { id:'reg_y2',  area: AREA.REGULAR, name:'生产2黄', req:1, type:'production', production:{yellow:2}, wild:false },
+    { id:'reg_r1',  area: AREA.REGULAR, name:'生产1红', req:1, type:'production', production:{red:1}, wild:false },
+    { id:'reg_g1',  area: AREA.REGULAR, name:'生产1绿', req:2, type:'production', production:{green:1}, wild:false },
+    { id:'reg_b1',  area: AREA.REGULAR, name:'生产1棕', req:3, type:'production', production:{brown:1}, wild:false },
+    { id:'reg_blue1', area: AREA.REGULAR, name:'生产1蓝', req:4, type:'production', production:{blue:1}, wild:false },
+    { id:'reg_upgrade2', area: AREA.REGULAR, name:'升级2', req:1, type:'upgrade', maxUpgrade:2, wild:false },
+    { id:'reg_y3_wild', area: AREA.REGULAR, name:'生产3黄(荒地)', req:2, type:'production', production:{yellow:3}, wild:true },
+    { id:'reg_r2_wild', area: AREA.REGULAR, name:'生产2红(荒地)', req:3, type:'production', production:{red:2}, wild:true },
+    // 商人区卡位
+    { id:'merchant_0', area: AREA.MERCHANT, name:'商人卡1', req:1, type:'merchant', cardIndex:0 },
+    { id:'merchant_1', area: AREA.MERCHANT, name:'商人卡2', req:1, type:'merchant', cardIndex:1 },
+    { id:'merchant_2', area: AREA.MERCHANT, name:'商人卡3', req:2, type:'merchant', cardIndex:2 },
+    { id:'merchant_3', area: AREA.MERCHANT, name:'商人卡4', req:3, type:'merchant', cardIndex:3 },
+    { id:'merchant_reset', area: AREA.MERCHANT, name:'重置商人', req:2, type:'merchant_reset' },
+    // 发展区
+    { id:'dev_0', area: AREA.DEVELOPMENT, name:'发展卡1', req:1, type:'development', cardIndex:0 },
+    { id:'dev_1', area: AREA.DEVELOPMENT, name:'发展卡2', req:1, type:'development', cardIndex:1 },
+    { id:'dev_2', area: AREA.DEVELOPMENT, name:'发展卡3', req:2, type:'development', cardIndex:2 },
+    // 订单区
+    { id:'order_0', area: AREA.ORDER, name:'订单卡1', req:3, type:'order', cardIndex:0 },
+    { id:'order_1', area: AREA.ORDER, name:'订单卡2', req:3, type:'order', cardIndex:1 },
+];
+
+// 荒地ID
+const WILD_SPOT_IDS = ['reg_y3_wild','reg_r2_wild'];
+
+// 商人牌堆初始定义
+const BASE_MERCHANT_CARDS = [
+    '生产4黄','生产1红2黄','生产1绿1黄','生产2红','生产1棕','生产3黄','生产1红1黄','生产1绿',
+    '升级3',
+    '3黄转3红','3红转3绿','3绿转3棕','2黄转2红','2红转2绿','2绿转2棕',
+    '3红转1黄1绿1棕','2棕转3绿1红1黄','2棕转2绿3红','1绿转1红4黄',
+    '1棕转1绿3黄','1棕转2红2黄','2绿转3红2黄','2红转1绿3黄',
+    '2绿转1棕1红2黄','1棕转1绿1红1黄','1绿转2红1黄','3红转2绿2黄',
+    '2红转1棕2黄','1棕转3红','1棕转2绿','2绿转1棕2红',
+    '1红转3黄','1绿转2红','5黄转3绿','2黄1绿转2棕','4黄转1棕1绿',
+    '5黄转2棕','3黄转1红1绿','4黄转2绿','1红1黄转1棕','2黄转1绿','3黄转1棕',
+    '3红转2棕'
+];
+
+// ==================== 初始化游戏 ====================
+function initGame() {
+    // 牌堆
+    const merchantDeck = shuffle([...BASE_MERCHANT_CARDS]);
+    const merchantDiscard = [];
+    const merchantCards = [
+        merchantDeck.pop(), merchantDeck.pop(), merchantDeck.pop(), merchantDeck.pop()
+    ];
+    
+    // 荒地奖励：使用 '1黄1棕' 而非 '1黄1黑'
+    const wildRewards = shuffle(['1红1绿', '1黄1棕']);
+    
+    // 玩家
+    const players = [
+        {
+            id:0, name:'玩家1（先手）', color:'品红',
+            totalWorkers:7, availableWorkers:7,
+            resources:{ yellow:3, red:0, green:0, brown:0, blue:0 },
+            devCards:[], orderCards:[],
+            yellowTools:0, redTools:0,
+            regularEff:0, merchantEff:0, devEff:0, orderEff:0
+        },
+        {
+            id:1, name:'玩家2（后手）', color:'白',
+            totalWorkers:7, availableWorkers:7,
+            resources:{ yellow:4, red:0, green:0, brown:0, blue:0 },
+            devCards:[], orderCards:[],
+            yellowTools:0, redTools:0,
+            regularEff:0, merchantEff:0, devEff:0, orderEff:0
+        }
+    ];
+    
+    // 工位占用状态
+    const spotState = {};
+    SPOTS.forEach(s => {
+        spotState[s.id] = { occupiedBy:null, workers:0 };
+    });
+    
+    // 荒地已开垦状态
+    const wildCleared = { reg_y3_wild:false, reg_r2_wild:false };
+    
+    game = {
+        players,
+        currentPlayer:0,
+        extraTurn:false,
+        merchantDeck,
+        merchantDiscard,
+        merchantCards,
+        devCards: [],
+        orderCards: [],
+        spotState,
+        wildCleared,
+        wildRewards: { reg_y3_wild: wildRewards[0], reg_r2_wild: wildRewards[1] },
+        wildCardCount: 0,
+        gameEndTriggered:false,
+        fairRoundDone:false,
+        ended:false,
+        winner:null,
+        lastAction:null
+    };
+    
+    // 生成初始发展卡
+    game.devCards = [generateDevelopmentCard(), generateDevelopmentCard(), generateDevelopmentCard()];
+    // 生成初始订单卡
+    game.orderCards = [generateOrderCard(), generateOrderCard()];
+    
+    hideModal();
+    render();
+}
+
+// ==================== 资源显示辅助函数 ====================
+function renderResourceHTML(res) {
+    let html = '<span class="resource-list">';
+    for (const c of COLORS) {
+        const count = res[c] || 0;
+        for (let i=0; i<count; i++) {
+            html += `<span class="cube ${c} small"></span>`;
+        }
+    }
+    html += '</span>';
+    return html;
+}
+
+// ==================== 生成卡牌 ====================
+function generateDevelopmentCard() {
+    while (true) {
+        const colors = [];
+        for (let i=0;i<3;i++) {
+            colors.push(['yellow','red','green','brown'][Math.floor(Math.random()*4)]);
+        }
+        let X = colors.reduce((sum,c)=>sum+COLOR_VALUES[c],0);
+        let possibleTypes = ['增人','开荒','提效','工具'];
+        if (game.wildCardCount >= 2) {
+            possibleTypes = possibleTypes.filter(t=>t!=='开荒');
+        }
+        const type = possibleTypes[Math.floor(Math.random()*possibleTypes.length)];
+        
+        let subtype = null;
+        let effectParam = null;
+        if (type === '增人') {
+            const roll = Math.random();
+            if (roll < 0.66) {
+                subtype = '增1人';
+                X -= 1;
+                effectParam = 1;
+            } else {
+                subtype = '增2人';
+                X -= 4;
+                effectParam = 2;
+            }
+        } else if (type === '开荒') {
+            X -= 2;
+            subtype = null;
+            effectParam = 0;
+        } else if (type === '提效') {
+            X -= 3;
+            const subTypes = Object.values(EFF_TYPE);
+            subtype = subTypes[Math.floor(Math.random()*subTypes.length)];
+            effectParam = subtype;
+        } else if (type === '工具') {
+            const subTypes = ['黄工具','红工具'];
+            subtype = subTypes[Math.floor(Math.random()*subTypes.length)];
+            if (subtype === '黄工具') {
+                X -= 2;
+                effectParam = 'yellow';
+            } else {
+                X -= 5;
+                effectParam = 'red';
+            }
+        }
+        
+        if (X < 1 || X > 10) continue;
+        if (X === 1) {
+            colors.push('yellow');
+            X = 2;
+        }
+        const cost = { yellow:0, red:0, green:0, brown:0, blue:0 };
+        colors.forEach(c => cost[c]++);
+        if (type === '开荒') {
+            game.wildCardCount++;
+        }
+        return {
+            type,
+            subtype,
+            effectParam,
+            cost,
+            score: X
+        };
+    }
+}
+
+function generateOrderCard() {
+    while (true) {
+        const N = [4,5,6][Math.floor(Math.random()*3)];
+        let Y;
+        if (N === 6) {
+            Y = [3,4][Math.floor(Math.random()*2)];
+        } else {
+            Y = [1,2,3,4][Math.floor(Math.random()*4)];
+        }
+        const allColors = ['yellow','red','green','brown'];
+        const chosen = shuffle(allColors).slice(0,Y);
+        const allGenerated = [...chosen];
+        for (let i=0;i<N-Y;i++) {
+            allGenerated.push(chosen[Math.floor(Math.random()*chosen.length)]);
+        }
+        let X = allGenerated.reduce((sum,c)=>sum+COLOR_VALUES[c],0);
+        if (Y === 3) X += 1;
+        if (Y === 4) X += 2;
+        if (X < 6 || X > 20) continue;
+        const cost = { yellow:0, red:0, green:0, brown:0, blue:0 };
+        allGenerated.forEach(c => cost[c]++);
+        return { cost, score: X };
+    }
+}
+
+// ==================== 商人牌解析 ====================
+function parseMerchantCard(cardText) {
+    if (cardText.startsWith('生产')) {
+        const resStr = cardText.substring(2);
+        const res = parseResourceString(resStr);
+        return { type:'production', production:res };
+    } else if (cardText.startsWith('升级')) {
+        const num = parseInt(cardText.substring(2));
+        return { type:'upgrade', maxUpgrade:num };
+    } else {
+        const parts = cardText.split('转');
+        const cost = parseResourceString(parts[0]);
+        const gain = parseResourceString(parts[1]);
+        return { type:'trade', cost, gain };
+    }
+}
+
+function parseResourceString(str) {
+    const res = { yellow:0, red:0, green:0, brown:0, blue:0 };
+    // 支持 '黑' 作为棕色的别名
+    const colorMap = { '黄':'yellow','红':'red','绿':'green','棕':'brown','黑':'brown','蓝':'blue' };
+    const regex = /(\d+)([黄红绿棕蓝黑])/g;
+    let m;
+    while ((m = regex.exec(str)) !== null) {
+        const count = parseInt(m[1]);
+        const colorChar = m[2];
+        const color = colorMap[colorChar];
+        if (color) {
+            res[color] += count;
+        }
+    }
+    return res;
+}
+
+// ==================== 检查工位是否可放置 ====================
+function canPlace(playerId, spotId) {
+    // 存在强制交互时禁止放置
+    if (pendingAction) return false;
+    const spot = SPOTS.find(s=>s.id===spotId);
+    if (!spot) return false;
+    const state = game.spotState[spotId];
+    const player = game.players[playerId];
+    
+    if (state.occupiedBy === playerId) return false;
+    if (spot.wild && !game.wildCleared[spotId]) return false;
+    let need;
+    if (state.occupiedBy !== null && state.occupiedBy !== undefined) {
+        need = state.workers + 1;
+    } else {
+        need = spot.req;
+    }
+    const effCount = getEfficiency(playerId, spot.area);
+    need = Math.max(1, need - effCount);
+    if (player.availableWorkers < need) return false;
+    if (!canExecuteEffect(playerId, spot)) return false;
+    return true;
+}
+
+function getEfficiency(playerId, area) {
+    const prop = AREA_EFF_MAP[area];
+    if (!prop) return 0;
+    const p = game.players[playerId];
+    return p[prop] || 0;
+}
+
+function canExecuteEffect(playerId, spot) {
+    const p = game.players[playerId];
+    if (spot.type === 'merchant') {
+        const cardText = game.merchantCards[spot.cardIndex];
+        if (!cardText) return false;
+        const parsed = parseMerchantCard(cardText);
+        if (parsed.type === 'trade') {
+            return canAfford(p.resources, parsed.cost);
+        }
+        return true;
+    }
+    if (spot.type === 'development') {
+        const card = game.devCards[spot.cardIndex];
+        if (!card) return false;
+        return canAfford(p.resources, card.cost);
+    }
+    if (spot.type === 'order') {
+        const card = game.orderCards[spot.cardIndex];
+        if (!card) return false;
+        return canAfford(p.resources, card.cost);
+    }
+    if (spot.type === 'merchant_reset') return true;
+    if (spot.type === 'upgrade') {
+        return hasUpgradeable(p.resources);
+    }
+    if (spot.type === 'production') return true;
+    return true;
+}
+
+function canAfford(res, cost) {
+    for (const c in cost) {
+        if ((res[c]||0) < cost[c]) return false;
+    }
+    return true;
+}
+
+function hasUpgradeable(res) {
+    for (const c of ['yellow','red','green','brown']) {
+        if (res[c] > 0) return true;
+    }
+    return false;
+}
+
+// ==================== 放置工人与执行 ====================
+function placeWorker(playerId, spotId) {
+    const spot = SPOTS.find(s=>s.id===spotId);
+    const state = game.spotState[spotId];
+    const player = game.players[playerId];
+    
+    let need;
+    if (state.occupiedBy !== null && state.occupiedBy !== undefined) {
+        need = state.workers + 1;
+        const oppId = state.occupiedBy;
+        game.players[oppId].availableWorkers += state.workers;
+        state.occupiedBy = null;
+        state.workers = 0;
+    } else {
+        need = spot.req;
+    }
+    const effCount = getEfficiency(playerId, spot.area);
+    need = Math.max(1, need - effCount);
+    player.availableWorkers -= need;
+    state.occupiedBy = playerId;
+    state.workers = need;
+    
+    executeSpotEffect(playerId, spotId, () => {
+        afterActionCompleted(playerId, spotId);
+    });
+}
+
+function afterActionCompleted(playerId, spotId) {
+    checkGameEnd(playerId, () => {
+        endTurnOrExtra(playerId);
+    });
+}
+
+function endTurnOrExtra(playerId) {
+    // 修复公平轮问题：仅当后手完成公平轮且无额外回合时结束
+    if (game.gameEndTriggered && playerId === 1 && !game.extraTurn) {
+        endGame();
+        return;
+    }
+    if (game.extraTurn) {
+        game.extraTurn = false;
+        // 额外回合不切换玩家
+    } else {
+        game.currentPlayer = game.currentPlayer === 0 ? 1 : 0;
+    }
+    const p = game.players[game.currentPlayer];
+    handleOverflow(p.id, () => {
+        render();
+        checkAndAutoSkip(game.currentPlayer);
+    });
+}
+
+function checkAndAutoSkip(playerId) {
+    const hasLegal = SPOTS.some(s => canPlace(playerId, s.id));
+    if (!hasLegal) {
+        const player = game.players[playerId];
+        if (sumSpotsWithPlayer(playerId) === 0) {
+            showModal(`<h2>无可用动作</h2><p>玩家${playerId+1} 没有可用动作，跳过。</p><button onclick="confirmSkip(${playerId})">确定</button>`);
+        } else {
+            showModal(`<h2>无可用动作</h2><p>玩家${playerId+1} 没有可放置工位，只能跳过回收工人。</p><button onclick="confirmSkip(${playerId})">确定跳过</button>`);
+        }
+    } else {
+        render();
+    }
+}
+
+function sumSpotsWithPlayer(playerId) {
+    let count = 0;
+    for (const sid in game.spotState) {
+        if (game.spotState[sid].occupiedBy === playerId) count++;
+    }
+    return count;
+}
+
+function confirmSkip(playerId) {
+    hideModal();
+    skipTurn(playerId);
+}
+
+function skipTurn(playerId) {
+    // 存在强制交互时禁止跳过
+    if (pendingAction) return;
+    for (const sid in game.spotState) {
+        if (game.spotState[sid].occupiedBy === playerId) {
+            game.players[playerId].availableWorkers += game.spotState[sid].workers;
+            game.spotState[sid].occupiedBy = null;
+            game.spotState[sid].workers = 0;
+        }
+    }
+    handleOverflow(playerId, () => {
+        // 修复公平轮问题：仅当后手完成公平轮且无额外回合时结束
+        if (game.gameEndTriggered && playerId === 1 && !game.extraTurn) {
+            endGame();
+            return;
+        }
+        if (game.extraTurn) {
+            game.extraTurn = false;
+        } else {
+            game.currentPlayer = game.currentPlayer === 0 ? 1 : 0;
+        }
+        render();
+        checkAndAutoSkip(game.currentPlayer);
+    });
+}
+
+// ==================== 执行工位效果 ====================
+function executeSpotEffect(playerId, spotId, callback) {
+    const spot = SPOTS.find(s=>s.id===spotId);
+    const player = game.players[playerId];
+    
+    if (spot.type === 'production') {
+        const prod = spot.production;
+        const gained = {...prod};
+        if (spot.area === AREA.REGULAR) {
+            if (prod.yellow > 0 || prod.green > 0) {
+                gained.yellow = (gained.yellow||0) + player.yellowTools;
+            }
+            if (prod.red > 0 || prod.brown > 0) {
+                gained.red = (gained.red||0) + player.redTools;
+            }
+        }
+        addResources(playerId, gained);
+        callback();
+    }
+    else if (spot.type === 'upgrade') {
+        showUpgradeModal(playerId, spot.maxUpgrade, callback);
+    }
+    else if (spot.type === 'merchant') {
+        const cardText = game.merchantCards[spot.cardIndex];
+        const parsed = parseMerchantCard(cardText);
+        if (parsed.type === 'production') {
+            addResources(playerId, parsed.production);
+            removeMerchantCard(spot.cardIndex);
+            callback();
+        }
+        else if (parsed.type === 'upgrade') {
+            showUpgradeModal(playerId, parsed.maxUpgrade, () => {
+                removeMerchantCard(spot.cardIndex);
+                callback();
+            });
+        }
+        else if (parsed.type === 'trade') {
+            showTradeModal(playerId, cardText, parsed, () => {
+                removeMerchantCard(spot.cardIndex);
+                callback();
+            });
+        }
+    }
+    else if (spot.type === 'merchant_reset') {
+        for (let i=0;i<4;i++) {
+            if (game.merchantCards[i]) {
+                game.merchantDiscard.push(game.merchantCards[i]);
+            }
+        }
+        game.merchantCards = [];
+        for (let i=0;i<4;i++) {
+            drawMerchantCard();
+        }
+        game.extraTurn = true;
+        callback();
+    }
+    else if (spot.type === 'development') {
+        const card = game.devCards[spot.cardIndex];
+        payCost(playerId, card.cost);
+        player.devCards.push(card);
+        applyDevelopmentEffectAsync(playerId, card, () => {
+            removeDevelopmentCard(spot.cardIndex);
+            callback();
+        });
+    }
+    else if (spot.type === 'order') {
+        const card = game.orderCards[spot.cardIndex];
+        payCost(playerId, card.cost);
+        player.orderCards.push(card);
+        removeOrderCard(spot.cardIndex);
+        callback();
+    }
+    else {
+        callback();
+    }
+}
+
+function addResources(playerId, res) {
+    const p = game.players[playerId];
+    for (const c in res) {
+        p.resources[c] = (p.resources[c]||0) + res[c];
+    }
+}
+
+function payCost(playerId, cost) {
+    const p = game.players[playerId];
+    for (const c in cost) {
+        p.resources[c] = (p.resources[c]||0) - cost[c];
+    }
+}
+
+function removeMerchantCard(index) {
+    game.merchantDiscard.push(game.merchantCards[index]);
+    for (let i=index; i<3; i++) {
+        game.merchantCards[i] = game.merchantCards[i+1];
+    }
+    game.merchantCards[3] = null;
+    drawMerchantCard();
+}
+
+function drawMerchantCard() {
+    if (game.merchantDeck.length === 0) {
+        if (game.merchantDiscard.length === 0) return null;
+        game.merchantDeck = shuffle(game.merchantDiscard);
+        game.merchantDiscard = [];
+    }
+    const card = game.merchantDeck.pop();
+    for (let i=0;i<4;i++) {
+        if (!game.merchantCards[i]) {
+            game.merchantCards[i] = card;
+            return card;
+        }
+    }
+    return card;
+}
+
+function removeDevelopmentCard(index) {
+    for (let i=index; i<2; i++) {
+        game.devCards[i] = game.devCards[i+1];
+    }
+    game.devCards[2] = generateDevelopmentCard();
+}
+
+function removeOrderCard(index) {
+    for (let i=index; i<1; i++) {
+        game.orderCards[i] = game.orderCards[i+1];
+    }
+    game.orderCards[1] = generateOrderCard();
+}
+
+// ==================== 异步应用发展卡效果 ====================
+function applyDevelopmentEffectAsync(playerId, card, callback) {
+    const p = game.players[playerId];
+    if (card.type === '增人') {
+        const num = card.effectParam;
+        p.totalWorkers += num;
+        p.availableWorkers += num;
+        callback();
+    }
+    else if (card.type === '开荒') {
+        const wildIds = WILD_SPOT_IDS.filter(wid => !game.wildCleared[wid]);
+        if (wildIds.length === 0) {
+            callback();
+        } else if (wildIds.length === 1) {
+            performWildClear(playerId, wildIds[0]);
+            callback();
+        } else {
+            showWildSelectionModal(playerId, wildIds, callback);
+        }
+    }
+    else if (card.type === '提效') {
+        const prop = EFF_PROP_MAP[card.subtype];
+        if (prop) {
+            p[prop]++;
+        } else {
+            console.warn('未知提效类型', card.subtype);
+        }
+        callback();
+    }
+    else if (card.type === '工具') {
+        if (card.subtype === '黄工具') p.yellowTools++;
+        else if (card.subtype === '红工具') p.redTools++;
+        callback();
+    }
+    else {
+        callback();
+    }
+}
+
+function performWildClear(playerId, wildId) {
+    game.wildCleared[wildId] = true;
+    const reward = game.wildRewards[wildId];
+    const res = parseResourceString(reward);
+    addResources(playerId, res);
+}
+
+function showWildSelectionModal(playerId, wildIds, callback) {
+    let html = `<h2>选择要开垦的荒地</h2><p>请选择：</p>`;
+    wildIds.forEach(wid => {
+        const spot = SPOTS.find(s=>s.id===wid);
+        const reward = game.wildRewards[wid];
+        const rewardRes = parseResourceString(reward);
+        html += `<div class="upgrade-row">`;
+        html += `<div><strong>开垦效果：</strong>${renderResourceHTML(spot.production)}</div>`;
+        html += `<div><strong>奖励：</strong>${renderResourceHTML(rewardRes)}</div>`;
+        html += `<button onclick="chooseWild('${playerId}','${wid}')">开垦</button>`;
+        html += `</div>`;
+    });
+    html += `<p><small>开荒后获得对应奖励。</small></p>`;
+    showModal(html);
+    pendingAction = {
+        type: 'wild_select',
+        playerId,
+        wildIds,
+        callback
+    };
+}
+
+function chooseWild(playerId, wildId) {
+    if (pendingAction && pendingAction.type === 'wild_select') {
+        const callback = pendingAction.callback;
+        performWildClear(playerId, wildId);
+        pendingAction = null;
+        hideModal();
+        if (callback) callback();
+    } else {
+        hideModal();
+    }
+}
+
+// ==================== 升级交互 ====================
+function showUpgradeModal(playerId, maxSteps, callback) {
+    const p = game.players[playerId];
+    const available = ['yellow','red','green','brown'].filter(c => p.resources[c] > 0);
+    if (available.length === 0) {
+        callback();
+        return;
+    }
+    pendingAction = {
+        type:'upgrade',
+        playerId,
+        maxSteps,
+        stepsLeft: maxSteps,
+        callback
+    };
+    renderUpgradeModal();
+}
+
+function renderUpgradeModal() {
+    const act = pendingAction;
+    const p = game.players[act.playerId];
+    const canUpgrade = ['yellow','red','green','brown'].filter(c => p.resources[c] > 0);
+    let html = `<h2>升级（剩余${act.stepsLeft}次）</h2>`;
+    html += `<p>点击色块进行升级：</p>`;
+    canUpgrade.forEach(c => {
+        const next = getNextColor(c);
+        if (next) {
+            html += `<div class="upgrade-row">`;
+            html += `<span class="resource-list">${renderResourceHTML({[c]:1})}</span>`;
+            html += `<span class="arrow">→</span>`;
+            html += `<span class="resource-list">${renderResourceHTML({[next]:1})}</span>`;
+            html += `<button onclick="doUpgrade('${c}')">升级</button>`;
+            html += `</div>`;
+        } else {
+            html += `<div class="upgrade-row"><span>不可升级</span></div>`;
+        }
+    });
+    html += `<div class="modal-actions"><button class="secondary" onclick="finishUpgrade()">完成</button></div>`;
+    showModal(html);
+}
+
+function getNextColor(color) {
+    const val = COLOR_VALUES[color];
+    if (val >= 5) return null;
+    return NUM_TO_COLOR[val+1];
+}
+
+function doUpgrade(color) {
+    const act = pendingAction;
+    const p = game.players[act.playerId];
+    const next = getNextColor(color);
+    if (!next) return;
+    if (p.resources[color] <= 0) return;
+    p.resources[color]--;
+    p.resources[next] = (p.resources[next]||0) + 1;
+    act.stepsLeft--;
+    if (act.stepsLeft <= 0) {
+        finishUpgrade();
+    } else {
+        renderUpgradeModal();
+    }
+}
+
+function finishUpgrade() {
+    const act = pendingAction;
+    pendingAction = null;
+    hideModal();
+    act.callback();
+}
+
+// ==================== 贸易交互 ====================
+function showTradeModal(playerId, cardText, parsed, callback) {
+    const p = game.players[playerId];
+    let maxMult = Infinity;
+    for (const c in parsed.cost) {
+        const need = parsed.cost[c];
+        if (need > 0) {
+            const have = p.resources[c] || 0;
+            maxMult = Math.min(maxMult, Math.floor(have / need));
+        }
+    }
+    if (maxMult < 1) {
+        callback();
+        return;
+    }
+    pendingAction = {
+        type:'trade',
+        playerId,
+        parsed,
+        maxMult,
+        callback,
+        cardText
+    };
+    renderTradeModal();
+}
+
+function renderTradeModal() {
+    const act = pendingAction;
+    let html = `<h2>贸易</h2>`;
+    html += `<p>支付代价: ${renderResourceHTML(act.parsed.cost)}</p>`;
+    html += `<p>获得: ${renderResourceHTML(act.parsed.gain)}</p>`;
+    html += `<p>选择倍数（1-${act.maxMult}）:</p>`;
+    html += `<div class="modal-actions">`;
+    for (let i=1; i<=act.maxMult; i++) {
+        html += `<button onclick="doTrade(${i})">${i}x</button>`;
+    }
+    html += `<button class="secondary" onclick="cancelTrade()">取消</button>`;
+    html += `</div>`;
+    showModal(html);
+}
+
+function doTrade(mult) {
+    const act = pendingAction;
+    const p = game.players[act.playerId];
+    for (const c in act.parsed.cost) {
+        p.resources[c] = (p.resources[c]||0) - act.parsed.cost[c] * mult;
+    }
+    for (const c in act.parsed.gain) {
+        p.resources[c] = (p.resources[c]||0) + act.parsed.gain[c] * mult;
+    }
+    pendingAction = null;
+    hideModal();
+    act.callback();
+}
+
+function cancelTrade() {
+    doTrade(1);
+}
+
+// ==================== 溢出处理 ====================
+function handleOverflow(playerId, callback) {
+    const p = game.players[playerId];
+    const total = sumResources(p.resources);
+    if (total <= 10) {
+        callback();
+        return;
+    }
+    const needDiscard = total - 10;
+    pendingAction = {
+        type:'discard',
+        playerId,
+        needDiscard,
+        callback
+    };
+    renderDiscardModal();
+}
+
+function renderDiscardModal() {
+    const act = pendingAction;
+    const p = game.players[act.playerId];
+    let html = `<h2>仓库溢出，需要丢弃${act.needDiscard}个方块</h2>`;
+    html += `<p>点击方块丢弃：</p><div class="discard-grid">`;
+    for (const c of COLORS) {
+        for (let i=0; i<(p.resources[c]||0); i++) {
+            html += `<div class="discard-item" onclick="discardOne('${c}')"><span class="cube ${c}"></span></div>`;
+        }
+    }
+    html += `</div>`;
+    showModal(html);
+}
+
+function discardOne(color) {
+    const act = pendingAction;
+    const p = game.players[act.playerId];
+    if (p.resources[color] <= 0) return;
+    p.resources[color]--;
+    act.needDiscard--;
+    if (act.needDiscard <= 0) {
+        pendingAction = null;
+        hideModal();
+        act.callback();
+    } else {
+        renderDiscardModal();
+    }
+}
+
+// ==================== 游戏结束检查 ====================
+function checkGameEnd(playerId, callback) {
+    const p = game.players[playerId];
+    const totalCards = p.devCards.length + p.orderCards.length;
+    if (totalCards >= 8) {
+        if (playerId === 0) {
+            // 先手触发，标记等待公平轮
+            game.gameEndTriggered = true;
+            game.fairRoundDone = false;
+            callback();
+        } else {
+            // 后手触发，直接结束
+            endGame();
+            callback();
+        }
+    } else {
+        callback();
+    }
+}
+
+function endGame() {
+    game.ended = true;
+    hideModal();
+    showGameResult();
+}
+
+function showGameResult() {
+    const scores = game.players.map(p => {
+        let cardScore = 0;
+        p.devCards.forEach(c => cardScore += c.score);
+        p.orderCards.forEach(c => cardScore += c.score);
+        let resScore = 0;
+        resScore += (p.resources.red||0) * 1;
+        resScore += (p.resources.green||0) * 1;
+        resScore += (p.resources.brown||0) * 1;
+        resScore += (p.resources.blue||0) * 5;
+        const total = cardScore + resScore;
+        return { player:p, cardScore, resScore, total };
+    });
+    let winner;
+    if (scores[0].total > scores[1].total) winner = 0;
+    else if (scores[0].total < scores[1].total) winner = 1;
+    else winner = 1;
+    
+    let html = `<h2>游戏结束</h2>`;
+    html += `<table class="score-table"><tr><th>项目</th><th>玩家1</th><th>玩家2</th></tr>`;
+    html += `<tr><td>发展卡分数</td><td>${scores[0].cardScore}</td><td>${scores[1].cardScore}</td></tr>`;
+    html += `<tr><td>订单卡分数</td><td>${scores[0].cardScore}</td><td>${scores[1].cardScore}</td></tr>`;
+    html += `<tr><td>资源分数</td><td>${scores[0].resScore}</td><td>${scores[1].resScore}</td></tr>`;
+    html += `<tr><th>总分</th><th>${scores[0].total}</th><th>${scores[1].total}</th></tr>`;
+    html += `</table>`;
+    html += `<p>🏆 胜利者：${winner === 0 ? '玩家1（先手）' : '玩家2（后手）'}</p>`;
+    html += `<button class="btn-restart" onclick="initGame()">重新开始</button>`;
+    showModal(html);
+    game.winner = winner;
+}
+
+// ==================== UI渲染 ====================
+function render() {
+    if (game.ended) {
+        showGameResult();
+        return;
+    }
+    const playersInfo = document.getElementById('players-info');
+    playersInfo.innerHTML = '';
+    game.players.forEach((p, idx) => {
+        const div = document.createElement('div');
+        div.className = `player-info ${idx === game.currentPlayer ? 'active' : ''}`;
+        const totalCards = p.devCards.length + p.orderCards.length;
+        const totalRes = sumResources(p.resources);
+        const overLimit = totalRes > 10;
+        let effStr = '';
+        if (p.yellowTools > 0) effStr += `<span class="badge tool">黄工具x${p.yellowTools}</span>`;
+        if (p.redTools > 0) effStr += `<span class="badge tool">红工具x${p.redTools}</span>`;
+        if (p.regularEff > 0) effStr += `<span class="badge eff">常规提效x${p.regularEff}</span>`;
+        if (p.merchantEff > 0) effStr += `<span class="badge eff">商人提效x${p.merchantEff}</span>`;
+        if (p.devEff > 0) effStr += `<span class="badge eff">发展提效x${p.devEff}</span>`;
+        if (p.orderEff > 0) effStr += `<span class="badge eff">订单提效x${p.orderEff}</span>`;
+        
+        const hasOwnWorker = sumSpotsWithPlayer(p.id) > 0;
+        const canSkip = (idx === game.currentPlayer) && hasOwnWorker && !pendingAction;
+        
+        div.innerHTML = `
+            <h2>${p.name} ${idx === game.currentPlayer ? '⚡' : ''}</h2>
+            <div>工人: ${p.availableWorkers}/${p.totalWorkers} | 卡牌: ${totalCards} | 卡牌分: ${p.devCards.reduce((s,c)=>s+c.score,0)+p.orderCards.reduce((s,c)=>s+c.score,0)}</div>
+            <div class="res">仓库: <span class="${overLimit ? 'red-text' : ''}">${totalRes}/10</span> &nbsp; ${renderResourceHTML(p.resources)}</div>
+            <div>${effStr}</div>
+            <button class="skip-btn" ${canSkip ? '' : 'disabled'} onclick="skipTurn(${p.id})">跳过并回收工人</button>
+        `;
+        playersInfo.appendChild(div);
+    });
+    
+    const workArea = document.getElementById('work-area');
+    workArea.innerHTML = '';
+    
+    const regularSpots = SPOTS.filter(s=>s.area===AREA.REGULAR);
+    workArea.appendChild(createAreaDiv('常规区', regularSpots));
+    
+    const merchantSpots = SPOTS.filter(s=>s.area===AREA.MERCHANT);
+    workArea.appendChild(createAreaDiv('商人区', merchantSpots));
+    
+    const devSpots = SPOTS.filter(s=>s.area===AREA.DEVELOPMENT);
+    workArea.appendChild(createAreaDiv('发展区', devSpots));
+    
+    const orderSpots = SPOTS.filter(s=>s.area===AREA.ORDER);
+    workArea.appendChild(createAreaDiv('订单区', orderSpots));
+}
+
+function createAreaDiv(areaName, spots) {
+    const areaDiv = document.createElement('div');
+    areaDiv.className = 'area';
+    areaDiv.innerHTML = `<h3>${areaName}</h3><div class="spot-grid"></div>`;
+    const grid = areaDiv.querySelector('.spot-grid');
+    spots.forEach(spot => {
+        const spotDiv = document.createElement('div');
+        spotDiv.className = 'spot';
+        const can = canPlace(game.currentPlayer, spot.id);
+        if (!can) spotDiv.classList.add('disabled');
+        const state = game.spotState[spot.id];
+        if (state.occupiedBy !== null && state.occupiedBy !== undefined) {
+            spotDiv.classList.add('occupied');
+            spotDiv.classList.add(`player${state.occupiedBy}`);
+        }
+        if (spot.wild && !game.wildCleared[spot.id]) {
+            spotDiv.classList.add('disabled');
+        }
+        let inner = '';
+        inner += `<div class="req">要求${spot.req}人</div>`;
+        if (spot.wild && !game.wildCleared[spot.id]) {
+            inner += `<div class="wild">荒地</div>`;
+            const rewardRes = parseResourceString(game.wildRewards[spot.id]);
+            inner += `<div>奖励: ${renderResourceHTML(rewardRes)}</div>`;
+            inner += `<hr class="section-divider">`;
+            inner += `<div class="production-info">生产效果: ${renderResourceHTML(spot.production)}</div>`;
+        } else if (spot.wild) {
+            inner += `<div>已开垦</div>`;
+            inner += `<div class="production-info">${renderResourceHTML(spot.production)}</div>`;
+        }
+        if (spot.type === 'production' && !spot.wild) {
+            inner += `<div class="production-info">${renderResourceHTML(spot.production)}</div>`;
+        } else if (spot.type === 'upgrade') {
+            inner += `<div>升级${spot.maxUpgrade}</div>`;
+        } else if (spot.type === 'merchant') {
+            const cardText = game.merchantCards[spot.cardIndex] || '空';
+            const parsed = parseMerchantCard(cardText);
+            if (cardText === '空') {
+                inner += `<div class="card">空</div>`;
+            } else if (parsed.type === 'production') {
+                inner += `<div class="card">生产 ${renderResourceHTML(parsed.production)}</div>`;
+            } else if (parsed.type === 'upgrade') {
+                inner += `<div class="card">升级${parsed.maxUpgrade}</div>`;
+            } else if (parsed.type === 'trade') {
+                inner += `<div class="card">${renderResourceHTML(parsed.cost)} → ${renderResourceHTML(parsed.gain)}</div>`;
+            }
+        } else if (spot.type === 'merchant_reset') {
+            inner += `<div>重置商人</div>`;
+        } else if (spot.type === 'development') {
+            const card = game.devCards[spot.cardIndex];
+            if (card) {
+                inner += `<div class="card">`;
+                inner += `<div>${card.type}${card.subtype ? ' ' + card.subtype : ''} 分:${card.score}</div>`;
+                inner += `<div class="cost">${renderResourceHTML(card.cost)}</div>`;
+                inner += `</div>`;
+            } else inner += `<div>空</div>`;
+        } else if (spot.type === 'order') {
+            const card = game.orderCards[spot.cardIndex];
+            if (card) {
+                inner += `<div class="card">`;
+                inner += `<div>订单 分:${card.score}</div>`;
+                inner += `<div class="cost">${renderResourceHTML(card.cost)}</div>`;
+                inner += `</div>`;
+            } else inner += `<div>空</div>`;
+        }
+        if (state.occupiedBy !== null && state.occupiedBy !== undefined) {
+            inner += `<div class="worker-badge">${state.workers}</div>`;
+            inner += `<div>已放置: ${game.players[state.occupiedBy].name}</div>`;
+        }
+        spotDiv.innerHTML = inner;
+        spotDiv.onclick = () => attemptPlace(spot.id);
+        grid.appendChild(spotDiv);
+    });
+    return areaDiv;
+}
+
+function attemptPlace(spotId) {
+    if (game.ended) return;
+    if (pendingAction) return;
+    const playerId = game.currentPlayer;
+    if (!canPlace(playerId, spotId)) return;
+    placeWorker(playerId, spotId);
+    render();
+}
+
+// ==================== 模态框管理 ====================
+function showModal(html) {
+    currentModalHtml = html;
+    const overlay = document.getElementById('modal-overlay');
+    const content = document.getElementById('modal-content');
+    content.innerHTML = html;
+    overlay.style.display = 'flex';
+    modalVisible = true;
+    document.getElementById('hide-btn').style.display = 'block';
+    document.getElementById('restore-btn').style.display = 'none';
+}
+
+function hideModal() {
+    const overlay = document.getElementById('modal-overlay');
+    overlay.style.display = 'none';
+    modalVisible = false;
+    document.getElementById('hide-btn').style.display = 'none';
+    document.getElementById('restore-btn').style.display = 'block';
+    if (!game.ended) {
+        render();
+    }
+}
+
+function showModalRestore() {
+    if (currentModalHtml) {
+        const overlay = document.getElementById('modal-overlay');
+        overlay.style.display = 'flex';
+        modalVisible = true;
+        document.getElementById('hide-btn').style.display = 'block';
+        document.getElementById('restore-btn').style.display = 'none';
+    }
+}
+
+function restoreModal() {
+    showModalRestore();
+}
+
+// ==================== 启动 ====================
+initGame();
+
+</script>
+</body>
+</html>
