@@ -304,7 +304,6 @@ function initGame() {
         wildCardCount: 0,
         gameEndTriggered:false,
         gameEndTriggeredBy:null,
-        pendingEnd:false,
         ended:false,
         winner:null,
         lastAction:null
@@ -567,17 +566,13 @@ function afterActionCompleted(playerId, spotId) {
 
 // 修改后的 endTurnOrExtra：先处理溢出，再决定结束或切换
 function endTurnOrExtra(playerId) {
-    // 处理溢出（针对刚行动的玩家）
     handleOverflow(playerId, () => {
-        // 溢出处理完成后，检查是否需要结束游戏
-        if (game.pendingEnd) {
+        if (shouldEndGame(playerId)) {
             endGame();
             return;
         }
-        // 正常回合流程
         if (game.extraTurn) {
             game.extraTurn = false;
-            // 额外回合不切换玩家
         } else {
             game.currentPlayer = game.currentPlayer === 0 ? 1 : 0;
         }
@@ -622,14 +617,8 @@ function skipTurn(playerId) {
             game.spotState[sid].workers = 0;
         }
     }
-    // 关键修复：如果游戏结束条件已触发且当前是后手公平轮，设置 pendingEnd
-    if (game.gameEndTriggered && playerId === 1 && !game.extraTurn) {
-        game.pendingEnd = true;
-    }
-    // 处理溢出
     handleOverflow(playerId, () => {
-        // 溢出处理完成后，检查是否需要结束游戏
-        if (game.pendingEnd) {
+        if (shouldEndGame(playerId)) {
             endGame();
             return;
         }
@@ -1037,18 +1026,17 @@ function checkGameEnd(playerId, callback) {
         if (!game.gameEndTriggered) {
             game.gameEndTriggered = true;
             game.gameEndTriggeredBy = playerId;
-            if (playerId === 1) {
-                // 后手触发，标记需要立即结束
-                game.pendingEnd = true;
-            }
-        } else {
-            // 已经触发过，如果触发者是先手且当前是后手，则结束
-            if (game.gameEndTriggeredBy === 0 && playerId === 1) {
-                game.pendingEnd = true;
-            }
         }
     }
     callback();
+}
+
+// 新函数：判断是否应该结束游戏
+function shouldEndGame(playerId) {
+    if (!game.gameEndTriggered) return false;
+    if (game.gameEndTriggeredBy === 1) return true; // 后手触发直接结束
+    if (game.gameEndTriggeredBy === 0 && playerId === 1 && !game.extraTurn) return true; // 先手触发，后手公平轮结束
+    return false;
 }
 
 function endGame() {
