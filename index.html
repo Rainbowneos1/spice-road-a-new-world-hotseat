@@ -460,7 +460,6 @@ function parseResourceString(str) {
 
 // ==================== 检查工位是否可放置 ====================
 function canPlace(playerId, spotId) {
-    // 存在强制交互时禁止放置
     if (pendingAction) return false;
     const spot = SPOTS.find(s=>s.id===spotId);
     if (!spot) return false;
@@ -566,14 +565,12 @@ function afterActionCompleted(playerId, spotId) {
 }
 
 function endTurnOrExtra(playerId) {
-    // 修复公平轮问题：仅当后手完成公平轮且无额外回合时结束
     if (game.gameEndTriggered && playerId === 1 && !game.extraTurn) {
         endGame();
         return;
     }
     if (game.extraTurn) {
         game.extraTurn = false;
-        // 额外回合不切换玩家
     } else {
         game.currentPlayer = game.currentPlayer === 0 ? 1 : 0;
     }
@@ -612,7 +609,6 @@ function confirmSkip(playerId) {
 }
 
 function skipTurn(playerId) {
-    // 存在强制交互时禁止跳过
     if (pendingAction) return;
     for (const sid in game.spotState) {
         if (game.spotState[sid].occupiedBy === playerId) {
@@ -622,7 +618,6 @@ function skipTurn(playerId) {
         }
     }
     handleOverflow(playerId, () => {
-        // 修复公平轮问题：仅当后手完成公平轮且无额外回合时结束
         if (game.gameEndTriggered && playerId === 1 && !game.extraTurn) {
             endGame();
             return;
@@ -1029,12 +1024,10 @@ function checkGameEnd(playerId, callback) {
     const totalCards = p.devCards.length + p.orderCards.length;
     if (totalCards >= 8) {
         if (playerId === 0) {
-            // 先手触发，标记等待公平轮
             game.gameEndTriggered = true;
             game.fairRoundDone = false;
             callback();
         } else {
-            // 后手触发，直接结束
             endGame();
             callback();
         }
@@ -1051,16 +1044,18 @@ function endGame() {
 
 function showGameResult() {
     const scores = game.players.map(p => {
-        let cardScore = 0;
-        p.devCards.forEach(c => cardScore += c.score);
-        p.orderCards.forEach(c => cardScore += c.score);
+        let devScore = 0;
+        p.devCards.forEach(c => devScore += c.score);
+        let orderScore = 0;
+        p.orderCards.forEach(c => orderScore += c.score);
+        let cardScore = devScore + orderScore;
         let resScore = 0;
         resScore += (p.resources.red||0) * 1;
         resScore += (p.resources.green||0) * 1;
         resScore += (p.resources.brown||0) * 1;
         resScore += (p.resources.blue||0) * 5;
         const total = cardScore + resScore;
-        return { player:p, cardScore, resScore, total };
+        return { player:p, devScore, orderScore, cardScore, resScore, total };
     });
     let winner;
     if (scores[0].total > scores[1].total) winner = 0;
@@ -1069,8 +1064,8 @@ function showGameResult() {
     
     let html = `<h2>游戏结束</h2>`;
     html += `<table class="score-table"><tr><th>项目</th><th>玩家1</th><th>玩家2</th></tr>`;
-    html += `<tr><td>发展卡分数</td><td>${scores[0].cardScore}</td><td>${scores[1].cardScore}</td></tr>`;
-    html += `<tr><td>订单卡分数</td><td>${scores[0].cardScore}</td><td>${scores[1].cardScore}</td></tr>`;
+    html += `<tr><td>发展卡分数</td><td>${scores[0].devScore}</td><td>${scores[1].devScore}</td></tr>`;
+    html += `<tr><td>订单卡分数</td><td>${scores[0].orderScore}</td><td>${scores[1].orderScore}</td></tr>`;
     html += `<tr><td>资源分数</td><td>${scores[0].resScore}</td><td>${scores[1].resScore}</td></tr>`;
     html += `<tr><th>总分</th><th>${scores[0].total}</th><th>${scores[1].total}</th></tr>`;
     html += `</table>`;
