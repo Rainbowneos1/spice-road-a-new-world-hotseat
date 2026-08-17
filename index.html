@@ -496,7 +496,11 @@ function canExecuteEffect(playerId, spot) {
         const parsed = parseMerchantCard(cardText);
         if (parsed.type === 'trade') {
             return canAfford(p.resources, parsed.cost);
+        } else if (parsed.type === 'upgrade') {
+            // 修复：升级卡需要仓库至少有一个可升级方块
+            return hasUpgradeable(p.resources);
         }
+        // 生产卡直接可执行
         return true;
     }
     if (spot.type === 'development') {
@@ -948,7 +952,7 @@ function renderTradeModal() {
     for (let i=1; i<=act.maxMult; i++) {
         html += `<button onclick="doTrade(${i})">${i}x</button>`;
     }
-    html += `<button class="secondary" onclick="cancelTrade()">取消</button>`;
+    // 取消按钮已移除
     html += `</div>`;
     showModal(html);
 }
@@ -967,9 +971,8 @@ function doTrade(mult) {
     act.callback();
 }
 
-function cancelTrade() {
-    doTrade(1);
-}
+// 移除 cancelTrade 函数
+// function cancelTrade() { doTrade(1); }
 
 // ==================== 溢出处理 ====================
 function handleOverflow(playerId, callback) {
@@ -1031,11 +1034,10 @@ function checkGameEnd(playerId, callback) {
     callback();
 }
 
-// 新函数：判断是否应该结束游戏
 function shouldEndGame(playerId) {
     if (!game.gameEndTriggered) return false;
-    if (game.gameEndTriggeredBy === 1) return true; // 后手触发直接结束
-    if (game.gameEndTriggeredBy === 0 && playerId === 1 && !game.extraTurn) return true; // 先手触发，后手公平轮结束
+    if (game.gameEndTriggeredBy === 1) return true;
+    if (game.gameEndTriggeredBy === 0 && playerId === 1 && !game.extraTurn) return true;
     return false;
 }
 
